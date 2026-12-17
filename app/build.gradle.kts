@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,7 +8,7 @@ plugins {
     id("com.google.protobuf")
 }
 
-val releaseSigningProperties = java.util.Properties().apply {
+val releaseSigningProperties = Properties().apply {
     val signingFile = rootProject.file("keystore.properties")
     if (signingFile.exists()) signingFile.inputStream().use { load(it) }
 }
