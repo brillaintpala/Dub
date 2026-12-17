@@ -36,7 +36,7 @@ class DubWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         val cacheKey = MessageDigest.getInstance("SHA-256").digest("$uriText|$sourceSize|$target|nim-v1".toByteArray()).joinToString("") { "%02x".format(it) }
         val cachedAudio = File(cacheDir, "$cacheKey.wav")
         val cachedSrt = File(cacheDir, "$cacheKey.srt")
-        try {
+        return try {
             setForeground(createForegroundInfo(title))
             dao.upsert(MediaJob(jobId, uriText, title, target, "Queued"))
             val (ttsLanguage, voice) = ttsOptions(target)
