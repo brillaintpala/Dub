@@ -40,7 +40,10 @@ jobs:
           result=$?
           cat "$RUNNER_TEMP/gradle-build.log"
           if [ "$result" -ne 0 ]; then
-            summary=$(tail -n 80 "$RUNNER_TEMP/gradle-build.log" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk '{ if (NR > 1) printf "%%0A"; printf "%s", $0 }')
+            diagnostics=$(awk 'index($0, "FAILURE:") { found=1 } found { print; count++; if (count >= 100) exit }' "$RUNNER_TEMP/gradle-build.log")
+            if [ -z "$diagnostics" ]; then diagnostics=$(grep -E '(^e: |^> Task |^Could not |^Caused by:|\.gradle\.kts:|Compilation error)' "$RUNNER_TEMP/gradle-build.log" | tail -n 80); fi
+            if [ -z "$diagnostics" ]; then diagnostics=$(tail -n 80 "$RUNNER_TEMP/gradle-build.log"); fi
+            summary=$(printf '%s\n' "$diagnostics" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk '{ if (NR > 1) printf "%%0A"; printf "%s", $0 }')
             echo "::error title=Gradle build failure::$summary"
             exit "$result"
           fi
