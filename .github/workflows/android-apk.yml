@@ -33,7 +33,17 @@ jobs:
         run: yes | sdkmanager --licenses >/dev/null || true
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set +e
+          ./gradlew assembleDebug --no-daemon --stacktrace > "$RUNNER_TEMP/gradle-build.log" 2>&1
+          result=$?
+          cat "$RUNNER_TEMP/gradle-build.log"
+          if [ "$result" -ne 0 ]; then
+            summary=$(tail -n 80 "$RUNNER_TEMP/gradle-build.log" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk '{ if (NR > 1) printf "%%0A"; printf "%s", $0 }')
+            echo "::error title=Gradle build failure::$summary"
+            exit "$result"
+          fi
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
