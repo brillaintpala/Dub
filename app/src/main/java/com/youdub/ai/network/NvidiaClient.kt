@@ -15,9 +15,9 @@ import io.grpc.Status
 import io.grpc.StatusRuntimeException
 import io.grpc.okhttp.OkHttpChannelBuilder
 import io.grpc.stub.MetadataUtils
-import nvidia.riva.AudioEncoding
-import nvidia.riva.asr.RecognitionConfig
-import nvidia.riva.asr.RecognizeRequest
+import nvidia.riva.RivaAudio.AudioEncoding
+import nvidia.riva.asr.RivaAsr.RecognitionConfig
+import nvidia.riva.asr.RivaAsr.RecognizeRequest
 import nvidia.riva.asr.RivaSpeechRecognitionGrpc
 import java.io.File
 import java.io.ByteArrayOutputStream
@@ -63,7 +63,7 @@ class NvidiaClient(context: Context) {
         }
     }
 
-    suspend fun transcribe(pcmAudio: File, onRetry: (Int) -> Unit): String {
+    suspend fun transcribe(pcmAudio: File, onRetry: suspend (Int) -> Unit): String {
         if (key.isBlank()) throw IllegalStateException("Add an NVIDIA API key in Settings before starting cloud dubbing.")
         val headers = Metadata().apply {
             put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), "Bearer $key")
@@ -104,7 +104,7 @@ class NvidiaClient(context: Context) {
         } finally { channel.shutdownNow() }
     }
 
-    suspend fun translate(text: String, target: String, onRetry: (Int) -> Unit): String {
+    suspend fun translate(text: String, target: String, onRetry: suspend (Int) -> Unit): String {
         val translated = mutableListOf<String>()
         for (chunk in splitText(text, 2400)) {
             val part = retry(onRetry) {
@@ -120,7 +120,7 @@ class NvidiaClient(context: Context) {
         return translated.joinToString(" ").ifBlank { throw IOException("Translation returned no text.") }
     }
 
-    suspend fun synthesize(text: String, languageCode: String, voice: String, onRetry: (Int) -> Unit): ByteArray {
+    suspend fun synthesize(text: String, languageCode: String, voice: String, onRetry: suspend (Int) -> Unit): ByteArray {
         val pcm = ByteArrayOutputStream()
         for (chunk in splitText(text, 1200)) pcm.write(retry(onRetry) { synthesizeChunk(chunk, languageCode, voice) })
         if (pcm.size() == 0) throw IOException("TTS returned no audio samples.")
@@ -133,7 +133,7 @@ class NvidiaClient(context: Context) {
             .addFormDataPart("voice", voice).addFormDataPart("encoding", "LINEAR_PCM")
             .addFormDataPart("sample_rate_hz", "22050").build()
         val req = Request.Builder().url(TTS_URL).header("Authorization", "Bearer $key").post(body).build()
-        http.newCall(req).execute().use { response ->
+        return http.newCall(req).execute().use { response ->
             if (!response.isSuccessful) {
                 val textError = response.body?.string().orEmpty()
                 val quota = response.code == 429 && textError.contains(Regex("quota|limit exceeded|credits", RegexOption.IGNORE_CASE))
@@ -190,7 +190,7 @@ class NvidiaClient(context: Context) {
         private const val TTS_URL = "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize"
     }
 
-    private suspend fun <T> retry(onRetry: (Int) -> Unit, block: () -> T): T {
+    private suspend fun <T> retry(onRetry: suspend (Int) -> Unit, block: () -> T): T {
         var wait = 1000L
         for (attempt in 0..3) try { return block() } catch (e: ApiException) {
             if (e.code == 401 || e.code == 403 || e.code == 400 || e.code == 402 || attempt == 3) throw e
