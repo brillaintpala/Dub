@@ -31,7 +31,7 @@ The APK is normally written to `app/build/outputs/apk/debug/app-debug.apk`. Rele
 - Cloud ASR uses NVIDIA Riva gRPC with the NVIDIA-hosted Whisper large-v3 function ID and 30-second PCM chunks; the local decoder streams only mono 16 kHz PCM to a temporary file. Translation uses NVIDIA's OpenAI-compatible chat completions endpoint and Magpie multilingual speech generation uses NVIDIA's documented NVCF invocation endpoint. Model access, endpoint availability, rate limits, and free-tier quotas depend on NVIDIA and the user's account; failures are surfaced rather than treated as success.
 - Completed dub output cache keyed to the source URI, source size, target language, and model pipeline version.
 - Generated translated speech (WAV), transcript text, and SRT output are stored in the app's Movies/YouDub AI directory. The SRT is currently one full-duration cue because Riva word timestamps are not yet mapped through translated/TTS alignment.
-- ML Kit on-device translation: target packs download on first use and translation executes locally after installation. ML Kit manages the downloaded pack storage.
+- Cloud target selector covers the 12 language locales listed by NVIDIA Magpie's multilingual voice model, and voice IDs are discovered from NVIDIA's voice catalog and cached locally for seven days. Offline translation exposes the installed ML Kit language set rather than the cloud voice list; target packs download on first use and translation executes locally after installation.
 - Media3 ExoPlayer local playback and a tunneling-enabled track selector request; Media3/device track selection falls back when the device or selected tracks cannot tunnel.
 - Persistent Room job history and independently persisted user preference toggles.
 

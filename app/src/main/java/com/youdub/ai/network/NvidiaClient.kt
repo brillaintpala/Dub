@@ -24,10 +24,12 @@ import java.io.ByteArrayOutputStream
 import java.io.RandomAccessFile
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 class NvidiaClient(context: Context) {
-    private val key = SecureSettings(context).getApiKey()
+    private val context = context.applicationContext
+    private val key = SecureSettings(this.context).getApiKey()
     private val http = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(180, TimeUnit.SECONDS).build()
     private val base = "https://integrate.api.nvidia.com/v1"
 
@@ -62,6 +64,43 @@ class NvidiaClient(context: Context) {
             return (0 until data.length()).mapNotNull { data.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
         }
     }
+
+    /** Uses NVIDIA's voice catalog and caches the response locally for 7 days. */
+    fun defaultVoice(languageCode: String): String {
+        if (key.isBlank()) throw IllegalStateException("Add an NVIDIA API key in Settings before starting cloud dubbing.")
+        val prefs = context.getSharedPreferences("nvidia_voice_catalog", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val cachedJson = prefs.getString("catalog", null)
+        var voices = cachedJson?.let(::parseVoiceCatalog).orEmpty()
+        val fetchedAt = prefs.getLong("fetched_at", 0L)
+        if (voices.isEmpty() || now - fetchedAt > 7L * 24 * 60 * 60 * 1000) {
+            val catalogRequest = Request.Builder().url("$TTS_BASE_URL/list_voices").header("Authorization", "Bearer $key").get().build()
+            val fresh = http.newCall(catalogRequest).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) throw ApiException(response.code, "NVIDIA voice catalog unavailable (HTTP ${response.code}).")
+                body
+            }
+            voices = parseVoiceCatalog(fresh)
+            if (voices.isEmpty()) throw IOException("NVIDIA voice catalog returned no voice IDs.")
+            prefs.edit().putString("catalog", fresh).putLong("fetched_at", now).apply()
+        }
+        val prefix = "Magpie-Multilingual.${languageCode.uppercase(Locale.US)}."
+        return voices.firstOrNull { it.startsWith(prefix, ignoreCase = true) }
+            ?: throw IllegalArgumentException("NVIDIA's current Magpie voice catalog has no voice for $languageCode.")
+    }
+
+    private fun parseVoiceCatalog(raw: String): List<String> = runCatching {
+        val root = JSONObject(raw); val output = mutableListOf<String>()
+        val direct = root.optJSONArray("voices")
+        if (direct != null) for (i in 0 until direct.length()) direct.optString(i).takeIf(String::isNotBlank)?.let(output::add)
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val item = root.optJSONObject(keys.next()) ?: continue
+            val list = item.optJSONArray("voices") ?: continue
+            for (i in 0 until list.length()) list.optString(i).takeIf(String::isNotBlank)?.let(output::add)
+        }
+        output.distinct()
+    }.getOrDefault(emptyList())
 
     suspend fun transcribe(pcmAudio: File, onRetry: suspend (Int) -> Unit): String {
         if (key.isBlank()) throw IllegalStateException("Add an NVIDIA API key in Settings before starting cloud dubbing.")
@@ -187,7 +226,8 @@ class NvidiaClient(context: Context) {
 
     companion object {
         private const val ASR_FUNCTION_ID = "b702f636-f60c-4a3d-a6f4-f3568c13bd7d"
-        private const val TTS_URL = "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio/synthesize"
+        private const val TTS_BASE_URL = "https://877104f7-e885-42b9-8de8-f6e4c6303969.invocation.api.nvcf.nvidia.com/v1/audio"
+        private const val TTS_URL = "$TTS_BASE_URL/synthesize"
     }
 
     private suspend fun <T> retry(onRetry: suspend (Int) -> Unit, block: () -> T): T {

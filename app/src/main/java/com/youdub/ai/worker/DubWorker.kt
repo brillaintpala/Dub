@@ -39,16 +39,17 @@ class DubWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         return try {
             setForeground(createForegroundInfo(title))
             dao.upsert(MediaJob(jobId, uriText, title, target, "Queued"))
-            val (ttsLanguage, voice) = ttsOptions(target)
+            val ttsLanguage = ttsLanguage(target)
             if (cachedAudio.isFile && cachedSrt.isFile) {
                 cachedAudio.copyTo(audioOut, overwrite = true); cachedSrt.copyTo(subtitleOut, overwrite = true)
                 dao.upsert(MediaJob(jobId, uriText, title, target, "Reused cached dub assets", audioOut.absolutePath, subtitleOut.absolutePath))
                 return Result.success(Data.Builder().putString("audio", audioOut.absolutePath).putString("subtitles", subtitleOut.absolutePath).putBoolean("cache_hit", true).build())
             }
+            val client = NvidiaClient(applicationContext)
+            val voice = client.defaultVoice(ttsLanguage)
             stage("Extracting source audio", 8, dao, jobId, uriText, title, target)
             val durationMs = MediaTools.decodeToPcm16kMono(applicationContext, Uri.parse(uriText), audioIn)
             stage("Transcribing with NVIDIA Whisper", 24, dao, jobId, uriText, title, target)
-            val client = NvidiaClient(applicationContext)
             val transcript = client.transcribe(audioIn) { attempt -> setProgress(Data.Builder().putInt("progress", 24).putString("stage", "Retrying transcription ($attempt/3)").build()) }
             tempTranscript.writeText(transcript)
             stage("Translating with NVIDIA NIM", 50, dao, jobId, uriText, title, target)
@@ -88,18 +89,20 @@ class DubWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         dao.upsert(MediaJob(id, uri, title, target, label))
     }
     private fun errorData(message: String) = Data.Builder().putString("error", message).build()
-    private fun ttsOptions(language: String): Pair<String, String> = when (language) {
-        "Spanish" -> "es-US" to "Magpie-Multilingual.ES-US.Diego"
-        "French" -> "fr-FR" to "Magpie-Multilingual.FR-FR.Louise"
-        "German" -> "de-DE" to "Magpie-Multilingual.DE-DE.Mia"
-        "Hindi" -> "hi-IN" to "Magpie-Multilingual.HI-IN.Aria"
-        "Japanese" -> "ja-JP" to "Magpie-Multilingual.JA-JP.Isabela"
-        "Korean" -> "ko-KR" to "Magpie-Multilingual.KO-KR.Sofia"
-        "Italian" -> "it-IT" to "Magpie-Multilingual.IT-IT.Aria"
-        "Portuguese" -> "pt-BR" to "Magpie-Multilingual.PT-BR.Aria"
-        "Arabic" -> "ar-XA" to "Magpie-Multilingual.AR-XA.Aria"
-        "Chinese" -> "zh-CN" to "Magpie-Multilingual.ZH-CN.Long"
-        else -> throw IllegalArgumentException("Magpie's configured multilingual voice set does not include $language.")
+    private fun ttsLanguage(language: String): String = when (language) {
+        "English" -> "en-US"
+        "Spanish" -> "es-US"
+        "French" -> "fr-FR"
+        "German" -> "de-DE"
+        "Mandarin Chinese" -> "zh-CN"
+        "Vietnamese" -> "vi-VN"
+        "Italian" -> "it-IT"
+        "Hindi" -> "hi-IN"
+        "Japanese" -> "ja-JP"
+        "Korean" -> "ko-KR"
+        "Arabic" -> "ar-XA"
+        "Portuguese" -> "pt-BR"
+        else -> throw IllegalArgumentException("The NVIDIA multilingual voice model does not list $language as a supported target.")
     }
     private fun safeName(value: String) = value.replace(Regex("[^A-Za-z0-9._-]+"), "_").trim('_').take(50).ifBlank { "YouDub" }
     private fun buildSrt(text: String, durationMs: Long): String {

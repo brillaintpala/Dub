@@ -172,6 +172,7 @@ private fun enqueueDirectDownload(context: Context, url: String, name: String) {
                 metadata?.let { m -> Spacer(Modifier.height(8.dp)); Row(verticalAlignment = Alignment.CenterVertically) { if (!m.thumbnail.isNullOrBlank()) AsyncImage(model = m.thumbnail, contentDescription = "Video thumbnail", modifier = Modifier.size(width = 94.dp, height = 56.dp).clip(RoundedCornerShape(8.dp))); Spacer(Modifier.width(10.dp)); Column { Text(m.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text("Duration ${m.duration}", color = Muted, fontSize = 12.sp) } } }
             }
         }
+        Text("YouTube links are for metadata preview only. Tunneling is a playback hardware optimization; it cannot download videos. Import a local copy that you own or are authorized to use. This app will not bypass YouTube access or DRM restrictions.", Modifier.padding(top = 8.dp), color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
         Spacer(Modifier.height(13.dp)); Surface(shape = RoundedCornerShape(18.dp), color = Panel, modifier = Modifier.fillMaxWidth().clickable { onImport() }) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Panel2), contentAlignment = Alignment.Center) { Icon(Icons.Default.UploadFile, null, tint = Lime) }
@@ -212,7 +213,7 @@ private fun fetchYoutubeMetadata(url: String): VideoMeta {
     } finally { connection.disconnect() }
 }
 
-private val languages = listOf("Spanish", "French", "German", "Hindi", "Japanese", "Korean", "Italian", "Portuguese", "Arabic", "Chinese")
+private val languages = listOf("English", "Spanish", "French", "German", "Mandarin Chinese", "Vietnamese", "Italian", "Hindi", "Japanese", "Korean", "Arabic", "Portuguese")
 
 @Composable private fun DownloadsScreen(jobs: List<MediaJob>, onImport: () -> Unit, onPlay: (Uri) -> Unit, onDownload: (String, String) -> Unit) {
     var url by remember { mutableStateOf("") }; var name by remember { mutableStateOf("video") }; var msg by remember { mutableStateOf("") }
@@ -242,6 +243,7 @@ private val languages = listOf("Spanish", "French", "German", "Hindi", "Japanese
 private fun FileLabel(path: String?) = path?.substringAfterLast('/') ?: "not available"
 
 @Composable private fun OfflineModelsScreen() {
+    val offlineLanguages = remember { OfflineTranslator().supportedLanguages() }
     var target by remember { mutableStateOf("Spanish") }; var sample by remember { mutableStateOf("Hello, how are you?") }; var result by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var error by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -250,7 +252,7 @@ private fun FileLabel(path: String?) = path?.substringAfterLast('/') ?: "not ava
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Translate, null, tint = Lime); Spacer(Modifier.width(10.dp)); Column { Text("Offline translation", fontWeight = FontWeight.SemiBold); Text("Google ML Kit language packs · on-device", color = Muted, fontSize = 11.sp) } }
             Spacer(Modifier.height(8.dp)); Text("The selected language pack is downloaded on first use. Once installed, translation itself works offline. This offline module does not provide video transcription or dubbing TTS; the complete dubbing pipeline requires cloud access.", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
             Spacer(Modifier.height(12.dp)); OutlinedTextField(sample, { sample = it }, Modifier.fillMaxWidth(), label = { Text("Text to translate") }, shape = RoundedCornerShape(12.dp), colors = fieldColors())
-            Spacer(Modifier.height(7.dp)); Row(verticalAlignment = Alignment.CenterVertically) { Text("Target", color = Muted); Spacer(Modifier.width(12.dp)); var expanded by remember { mutableStateOf(false) }; Box { TextButton(onClick = { expanded = true }) { Text(target, color = Lime) }; DropdownMenu(expanded, { expanded = false }) { languages.forEach { DropdownMenuItem(text = { Text(it) }, onClick = { target = it; expanded = false }) } } }; Spacer(Modifier.weight(1f)); Button(enabled = !busy, onClick = { busy = true; error = ""; scope.launch { try { result = OfflineTranslator().translate(sample, "English", target) } catch (e: Exception) { error = e.message ?: "Translation model unavailable" } finally { busy = false } } }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Ink)) { if (busy) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp) else Text("Download & translate") } }
+            Spacer(Modifier.height(7.dp)); Row(verticalAlignment = Alignment.CenterVertically) { Text("Target", color = Muted); Spacer(Modifier.width(12.dp)); var expanded by remember { mutableStateOf(false) }; Box { TextButton(onClick = { expanded = true }) { Text(target, color = Lime) }; DropdownMenu(expanded, { expanded = false }) { offlineLanguages.forEach { DropdownMenuItem(text = { Text(it) }, onClick = { target = it; expanded = false }) } } }; Spacer(Modifier.weight(1f)); Button(enabled = !busy, onClick = { busy = true; error = ""; scope.launch { try { result = OfflineTranslator().translate(sample, "English", target) } catch (e: Exception) { error = e.message ?: "Translation model unavailable" } finally { busy = false } } }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Ink)) { if (busy) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp) else Text("Download & translate") } }
             if (error.isNotBlank()) Text(error, color = Color(0xFFFF8585), fontSize = 12.sp); if (result.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text("On-device result", color = Lime, fontSize = 12.sp); Text(result) }
         } }
         Spacer(Modifier.height(14.dp)); InfoCard(Icons.Default.RecordVoiceOver, "Offline speech recognition", "Not bundled. Android system speech packs vary by device and are not managed by this app.")
